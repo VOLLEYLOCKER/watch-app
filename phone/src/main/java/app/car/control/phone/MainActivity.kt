@@ -58,6 +58,13 @@ private val ACTIONS = listOf(
     Action("gps", "Де авто (карта)", false),
 )
 
+private val CARD_TITLES = listOf(
+    "status" to "Статус авто",
+    "balance" to "Баланс SIM",
+    "gps" to "Позиція",
+    "last" to "Остання відповідь",
+)
+
 private val LABELS = mapOf(
     "lock" to "Закрити (на охорону)",
     "unlock" to "Відкрити (зняти з охорони)",
@@ -109,15 +116,16 @@ private fun Screen() {
     val activity = ctx as Activity
     var number by remember { mutableStateOf(Store.number(ctx)) }
     var bio by remember { mutableStateOf(Store.bio(ctx)) }
-    val status by Status.flow.collectAsState()
-    val loc by Status.loc.collectAsState()
+    val cards by Cards.flow.collectAsState()
+    val loc by Cards.loc.collectAsState()
     var msg by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<Action?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
 
     LaunchedEffect(Unit) {
-        Status.load(ctx)
+        Cards.load(ctx)
+        WearCards.push(ctx, Cards.flow.value)
         perms.launch(
             arrayOf(
                 Manifest.permission.SEND_SMS,
@@ -149,8 +157,13 @@ private fun Screen() {
     ) {
         Text("Авто", style = MaterialTheme.typography.headlineMedium)
 
-        Card(Modifier.fillMaxWidth()) {
-            Text(status, modifier = Modifier.padding(16.dp))
+        CARD_TITLES.forEach { (k, title) ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = MaterialTheme.typography.labelLarge)
+                    Text(cards[k] ?: "—")
+                }
+            }
         }
         if (msg.isNotEmpty()) Text(msg)
         loc?.let { url ->

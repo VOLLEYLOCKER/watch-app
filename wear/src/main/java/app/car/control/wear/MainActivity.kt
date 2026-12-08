@@ -75,6 +75,8 @@ private fun Screen() {
     var armed by remember { mutableStateOf<String?>(null) }
     var local by remember { mutableStateOf("") }
 
+    LaunchedEffect(Unit) { StatusStore.load(ctx) }
+
     // second tap needed within 3 seconds for risky actions
     LaunchedEffect(armed) {
         if (armed != null) {
@@ -92,11 +94,16 @@ private fun Screen() {
         verticalArrangement = Arrangement.spacedBy(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            StatusStore.status,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        listOf("status" to "Статус", "balance" to "Баланс", "last" to "Остання відповідь").forEach { (k, title) ->
+            val t = StatusStore.cards[k].orEmpty()
+            if (t.isNotEmpty()) {
+                Text(title, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text(t, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        if (StatusStore.cards.values.all { it.isEmpty() }) {
+            Text("Статусу ще немає", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
         val note = if (local.isNotEmpty()) local else StatusStore.ack
         if (note.isNotEmpty()) {
             Text(note, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())

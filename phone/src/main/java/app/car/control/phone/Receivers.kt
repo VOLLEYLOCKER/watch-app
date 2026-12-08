@@ -15,19 +15,26 @@ class SmsReceiver : BroadcastReceiver() {
         if (!sameNumber(from, Store.number(c))) return
         val body = msgs.joinToString("") { it.messageBody ?: "" }
 
-        val loc = Summary.location(body)
-        if (loc != null) Status.setLoc(c, loc)
-
         val recent = System.currentTimeMillis() - Store.lastCmd(c) < 120_000
-        val isReply = recent || Summary.looksLikeStatus(body) || loc != null
-        val summary = Summary.make(body)
+        val key = Store.lastKey(c)
+        val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
-        val shown = if (isReply) summary else "⚠ $summary"
-        Status.set(c, shown)
-        if (!isReply) Alert.notify(c, body)
-
-        val pending = goAsync()
-        Wear.push(c, "/status", shown) { pending.finish() }
+        when {
+            recent && key == "balance" -> Cards.set(c, "balance", lines.take(6).joinToString("\n"))
+            recent && key == "gps" -> {
+                Summary.location(body)?.let { Cards.setLoc(c, it) }
+                Cards.set(c, "gps", lines.take(4).joinToString("\n"))
+            }
+            recent && key == "status" -> Cards.set(c, "status", Summary.make(body))
+            recent -> Cards.set(c, "last", Summary.make(body))
+            body.contains("Напряжение") -> Cards.set(c, "status", Summary.make(body))
+            Summary.looksLikeStatus(body) -> Cards.set(c, "last", Summary.make(body))
+            else -> {
+                // the alarm wrote on its own: treat as an alert
+                Cards.set(c, "last", "⚠ " + Summary.make(body))
+                Alert.notify(c, body)
+            }
+        }
     }
 }
 

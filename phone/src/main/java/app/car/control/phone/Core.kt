@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.telephony.SmsManager
+import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,28 +36,36 @@ object Store {
     fun cmd(c: Context, key: String): String =
         sp(c).getString("cmd_$key", null) ?: DEFAULT_CMDS[key] ?: ""
     fun setCmd(c: Context, key: String, v: String) = sp(c).edit().putString("cmd_$key", v).apply()
-    fun markCmd(c: Context) = sp(c).edit().putLong("last_cmd", System.currentTimeMillis()).apply()
+    fun markCmd(c: Context, key: String) =
+        sp(c).edit().putLong("last_cmd", System.currentTimeMillis()).putString("last_key", key).apply()
+    fun lastKey(c: Context): String = sp(c).getString("last_key", "") ?: ""
     fun lastCmd(c: Context): Long = sp(c).getLong("last_cmd", 0L)
     fun bio(c: Context): Boolean = sp(c).getBoolean("bio", true)
     fun setBio(c: Context, v: Boolean) = sp(c).edit().putBoolean("bio", v).apply()
 }
 
-object Status {
-    private val _flow = MutableStateFlow("Статусу ще немає")
-    val flow: StateFlow<String> = _flow
+object Cards {
+    val keys = listOf("status", "balance", "gps", "last")
+    private val _flow = MutableStateFlow<Map<String, String>>(emptyMap())
+    val flow: StateFlow<Map<String, String>> = _flow
     private val _loc = MutableStateFlow<String?>(null)
     val loc: StateFlow<String?> = _loc
 
     fun load(c: Context) {
         val sp = c.getSharedPreferences("car", Context.MODE_PRIVATE)
-        sp.getString("status", null)?.let { _flow.value = it }
+        _flow.value = keys.mapNotNull { k -> sp.getString("card_$k", null)?.let { k to it } }.toMap()
         _loc.value = sp.getString("loc", null)
     }
-    fun set(c: Context, text: String) {
-        val t = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) + "\n" + text
-        c.getSharedPreferences("car", Context.MODE_PRIVATE).edit().putString("status", t).apply()
-        _flow.value = t
+
+    /** Update one card (with its own timestamp) and mirror all cards to the watch. */
+    fun set(c: Context, key: String, text: String) {
+        val stamp = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date())
+        val t = "$stamp\n$text"
+        c.getSharedPreferences("car", Context.MODE_PRIVATE).edit().putString("card_$key", t).apply()
+        _flow.value = _flow.value + (key to t)
+        WearCards.push(c, _flow.value)
     }
+
     fun setLoc(c: Context, url: String) {
         c.getSharedPreferences("car", Context.MODE_PRIVATE).edit().putString("loc", url).apply()
         _loc.value = url
@@ -105,7 +114,7 @@ object Sms {
         val text = Store.cmd(c, key)
         if (text.isBlank()) return "Порожня команда"
         return try {
-            Store.markCmd(c)
+            Store.markCmd(c, key)
             c.getSystemService(SmsManager::class.java).sendTextMessage(number, null, text, null, null)
             "Надіслано: $text"
         } catch (e: Exception) {
@@ -122,6 +131,15 @@ object Wear {
                 done?.invoke()
             }
             .addOnFailureListener { done?.invoke() }
+    }
+}
+
+object WearCards {
+    fun push(c: Context, cards: Map<String, String>) {
+        val req = PutDataMapRequest.create("/cards")
+        Cards.keys.forEach { req.dataMap.putString(it, cards[it] ?: "") }
+        req.dataMap.putLong("t", System.currentTimeMillis())
+        Wearable.getDataClient(c).putDataItem(req.asPutDataRequest().setUrgent())
     }
 }
 
