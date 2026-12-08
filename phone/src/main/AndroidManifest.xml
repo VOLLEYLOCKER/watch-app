@@ -36,5 +36,20 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/cmd" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".CarWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/car_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".WidgetCmdReceiver"
+            android:exported="false" />
     </application>
 </manifest>

@@ -147,6 +147,15 @@ private fun Screen() {
         }
     }
 
+    // risky command requested from the home-screen widget: same biometrics + confirmation
+    LaunchedEffect(Unit) {
+        val k = activity.intent.getStringExtra("cmd")
+        if (k != null) {
+            activity.intent.removeExtra("cmd")
+            ACTIONS.firstOrNull { it.key == k && it.risky }?.let { run(it) }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()

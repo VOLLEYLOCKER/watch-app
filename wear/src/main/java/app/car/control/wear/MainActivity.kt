@@ -43,21 +43,6 @@ private val ACTS = listOf(
     Act("status", "Статус", false),
 )
 
-private fun sendCmd(ctx: Context, key: String, onResult: (String) -> Unit) {
-    Wearable.getNodeClient(ctx).connectedNodes
-        .addOnSuccessListener { nodes ->
-            val node = nodes.firstOrNull()
-            if (node == null) {
-                onResult("Телефон не підключено")
-            } else {
-                Wearable.getMessageClient(ctx).sendMessage(node.id, "/cmd", key.toByteArray())
-                    .addOnSuccessListener { onResult("Передано на телефон") }
-                    .addOnFailureListener { onResult("Помилка передачі") }
-            }
-        }
-        .addOnFailureListener { onResult("Помилка зв'язку") }
-}
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

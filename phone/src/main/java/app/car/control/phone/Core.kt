@@ -64,6 +64,7 @@ object Cards {
         c.getSharedPreferences("car", Context.MODE_PRIVATE).edit().putString("card_$key", t).apply()
         _flow.value = _flow.value + (key to t)
         WearCards.push(c, _flow.value)
+        CarWidget.refresh(c)
     }
 
     fun setLoc(c: Context, url: String) {
