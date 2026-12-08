@@ -14,10 +14,20 @@ class SmsReceiver : BroadcastReceiver() {
         val from = msgs.first().originatingAddress ?: return
         if (!sameNumber(from, Store.number(c))) return
         val body = msgs.joinToString("") { it.messageBody ?: "" }
+
+        val loc = Summary.location(body)
+        if (loc != null) Status.setLoc(c, loc)
+
+        val recent = System.currentTimeMillis() - Store.lastCmd(c) < 120_000
+        val isReply = recent || Summary.looksLikeStatus(body) || loc != null
         val summary = Summary.make(body)
-        Status.set(c, summary)
+
+        val shown = if (isReply) summary else "⚠ $summary"
+        Status.set(c, shown)
+        if (!isReply) Alert.notify(c, body)
+
         val pending = goAsync()
-        Wear.push(c, "/status", summary) { pending.finish() }
+        Wear.push(c, "/status", shown) { pending.finish() }
     }
 }
 

@@ -39,6 +39,7 @@ private val ACTS = listOf(
     Act("stop", "Заглушити", false),
     Act("lock", "Закрити", false),
     Act("unlock", "Відкрити", true),
+    Act("panic", "Знайти авто", false),
     Act("status", "Статус", false),
 )
 

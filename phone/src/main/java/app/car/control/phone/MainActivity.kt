@@ -1,7 +1,13 @@
 package app.car.control.phone
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -21,8 +27,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -46,6 +54,8 @@ private val ACTIONS = listOf(
     Action("stop", "Заглушити", false),
     Action("lock", "Закрити", false),
     Action("unlock", "Відкрити", true),
+    Action("panic", "Знайти авто (сирена)", false),
+    Action("gps", "Де авто (карта)", false),
 )
 
 private val LABELS = mapOf(
@@ -54,7 +64,33 @@ private val LABELS = mapOf(
     "start" to "Запуск двигуна",
     "stop" to "Зупинка двигуна",
     "status" to "Статус",
+    "panic" to "Сирена (знайти авто)",
+    "gps" to "Координати",
+    "balance" to "Баланс SIM",
 )
+
+private fun authenticate(activity: Activity, onOk: () -> Unit, onFail: (String) -> Unit) {
+    try {
+        val prompt = BiometricPrompt.Builder(activity)
+            .setTitle("Підтвердіть особу")
+            .setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+            )
+            .build()
+        prompt.authenticate(
+            CancellationSignal(),
+            activity.mainExecutor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onOk()
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) =
+                    onFail("Не підтверджено: $errString")
+            },
+        )
+    } catch (e: Exception) {
+        onFail("Захист недоступний: ${e.message}")
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,8 +106,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Screen() {
     val ctx = LocalContext.current
+    val activity = ctx as Activity
     var number by remember { mutableStateOf(Store.number(ctx)) }
+    var bio by remember { mutableStateOf(Store.bio(ctx)) }
     val status by Status.flow.collectAsState()
+    val loc by Status.loc.collectAsState()
     var msg by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<Action?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -79,7 +118,25 @@ private fun Screen() {
 
     LaunchedEffect(Unit) {
         Status.load(ctx)
-        perms.launch(arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS))
+        perms.launch(
+            arrayOf(
+                Manifest.permission.SEND_SMS,
+                Manifest.permission.RECEIVE_SMS,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ),
+        )
+    }
+
+    fun run(a: Action) {
+        if (!a.risky) {
+            msg = Sms.send(ctx, a.key)
+            return
+        }
+        if (bio) {
+            authenticate(activity, onOk = { confirm = a }, onFail = { msg = it })
+        } else {
+            confirm = a
+        }
     }
 
     Column(
@@ -96,21 +153,35 @@ private fun Screen() {
             Text(status, modifier = Modifier.padding(16.dp))
         }
         if (msg.isNotEmpty()) Text(msg)
+        loc?.let { url ->
+            OutlinedButton(
+                onClick = {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Відкрити останню позицію на карті") }
+        }
 
         ACTIONS.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { a ->
                     Button(
-                        onClick = { if (a.risky) confirm = a else msg = Sms.send(ctx, a.key) },
+                        onClick = { run(a) },
                         modifier = Modifier.weight(1f).height(72.dp),
                     ) { Text(a.label) }
                 }
             }
         }
-        Button(
-            onClick = { msg = Sms.send(ctx, "status") },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-        ) { Text("Оновити статус") }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { msg = Sms.send(ctx, "status") },
+                modifier = Modifier.weight(1f).height(56.dp),
+            ) { Text("Оновити статус") }
+            OutlinedButton(
+                onClick = { msg = Sms.send(ctx, "balance") },
+                modifier = Modifier.weight(1f).height(56.dp),
+            ) { Text("Баланс SIM") }
+        }
 
         TextButton(onClick = { showSettings = !showSettings }) {
             Text(if (showSettings) "Сховати налаштування" else "Налаштування")
@@ -123,6 +194,10 @@ private fun Screen() {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth(),
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Switch(checked = bio, onCheckedChange = { bio = it; Store.setBio(ctx, it) })
+                Text("Відбиток / PIN перед «Відкрити» і «Запустити»")
+            }
             DEFAULT_CMDS.keys.forEach { key ->
                 var v by remember { mutableStateOf(Store.cmd(ctx, key)) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

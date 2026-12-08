@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "app.car.control"
-        minSdk = 29
+        minSdk = 30
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
