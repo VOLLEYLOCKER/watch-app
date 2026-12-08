@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "WatchApp"
-include(":app")
+rootProject.name = "CarControl"
+include(":phone", ":wear")

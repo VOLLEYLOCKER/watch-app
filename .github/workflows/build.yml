@@ -30,11 +30,13 @@ jobs:
         with:
           gradle-version: 8.13
 
-      - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Build debug APKs
+        run: gradle :phone:assembleDebug :wear:assembleDebug --stacktrace
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk watch-app.apk
+      - name: Rename APKs
+        run: |
+          cp phone/build/outputs/apk/debug/phone-debug.apk phone.apk
+          cp wear/build/outputs/apk/debug/wear-debug.apk watch.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -42,4 +44,6 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Build ${{ github.run_number }}
           make_latest: true
-          files: watch-app.apk
+          files: |
+            phone.apk
+            watch.apk

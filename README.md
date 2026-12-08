@@ -1,3 +1,5 @@
-# watch-app
+# Car control (phone + Galaxy Watch)
 
-Wear OS app for Samsung Galaxy Watch 8. Built by GitHub Actions; the latest APK is under Releases.
+Phone app sends SMS commands to the car alarm; the watch app is a remote for the phone app.
+Alarm phone number is entered in the phone app settings (never stored in this repo).
+Latest APKs: Releases (phone.apk, watch.apk).
